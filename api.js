@@ -126,6 +126,11 @@ app.put('/clientes/:id', (req, res) => {
 
 // --- Linea Venta ---
 app.get('/lineaventa', (req, res) => {
+    // /lineaventa?idPresupuesto=1 devuelve solo las lineas de ese presupuesto
+    if (req.query.idPresupuesto) {
+        const idPresupuesto = Number(req.query.idPresupuesto);
+        return res.json(lineaventa.filter(l => l.idPresupuesto === idPresupuesto));
+    }
     res.json(lineaventa);
 });
 app.get('/lineaventa/:id', (req, res) => {
@@ -156,14 +161,79 @@ app.get('/oportunidades/:id', (req, res) => {
 app.get('/presupuestos', (req, res) => {
     res.json(presupuestos);
 });
-app.get('presupuestos/:id', (req, res) => {
+app.get('/presupuestos/:id', (req, res) => {
     const id = Number(req.params.id);
     const pr = presupuestos.find(p => p.id === id);
-    
+
     if (!pr) {
         return res.status(404).json({error: 'Presupuesto no encontrado' });
     }
     res.json(pr);
+});
+app.post('/presupuestos', (req, res) => {
+    try {
+        const body = req.body;
+        if (!body || !body.idCliente || !body.fecha) {
+            return res.status(400).json({ error: 'Faltan datos del pedido (idCliente, fecha)' });
+        }
+
+        const id = presupuestos.length ? presupuestos[presupuestos.length - 1].id + 1 : 1;
+        const presupuesto = {
+            id:            id,
+            idCliente:     body.idCliente,
+            idOportunidad: body.idOportunidad,
+            fecha:         body.fecha,
+            estado:        body.estado || 'Borrador',
+            fechaValidez:  body.fechaValidez
+        };
+
+        // Las lineas vienen dentro del pedido y se guardan enlazadas con su id
+        let idLinea = lineaventa.length ? lineaventa[lineaventa.length - 1].id : 0;
+        for (const l of body.lineas || []) {
+            idLinea++;
+            const iva = l.iva ?? 21;
+            lineaventa.push({
+                id:            idLinea,
+                idProducto:    l.idProducto,
+                descripcion:   l.descripcion,
+                cantidad:      l.cantidad,
+                precio:        l.precio,
+                iva:           iva,
+                total:         Number((l.cantidad * l.precio * (1 + iva / 100)).toFixed(2)),
+                idPresupuesto: id
+            });
+        }
+
+        presupuestos.push(presupuesto);
+        fs.writeFileSync(presupuestosPath, JSON.stringify(presupuestos, null, 4));
+        fs.writeFileSync(lineaventaPath, JSON.stringify(lineaventa, null, 4));
+        res.status(201).json(presupuesto);
+    } catch (err) {
+        console.error('Error al insertar:', err);
+        res.status(500).json({ error: 'No se ha podido insertar' });
+    }
+});
+app.delete('/presupuestos/:id', (req, res) => {
+    try {
+        const id    = Number(req.params.id);
+        const index = presupuestos.findIndex(p => p.id === id);
+        if (index === -1) {
+            return res.status(404).json({ error: 'Presupuesto no encontrado' });
+        }
+
+        presupuestos.splice(index, 1);
+        // Se borran tambien sus lineas para que no queden sueltas
+        for (let i = lineaventa.length - 1; i >= 0; i--) {
+            if (lineaventa[i].idPresupuesto === id) lineaventa.splice(i, 1);
+        }
+
+        fs.writeFileSync(presupuestosPath, JSON.stringify(presupuestos, null, 4));
+        fs.writeFileSync(lineaventaPath, JSON.stringify(lineaventa, null, 4));
+        res.status(204).end();
+    } catch (err) {
+        console.error('Error al eliminar:', err);
+        res.status(500).json({ error: 'No se ha podido eliminar' });
+    }
 });
 
 // -- Productos ---
