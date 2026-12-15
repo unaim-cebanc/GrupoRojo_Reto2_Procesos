@@ -4,6 +4,7 @@ const pc      = require('picocolors');
 const http    = require('http');
 const path    = require('path');
 const fs      = require('node:fs');
+const crypto  = require('node:crypto');
 
 // --- Configuración server ---
 const app  = express();
@@ -23,20 +24,65 @@ const oportunidades = require(oportunidadesPath);
 const presupuestos  = require(presupuestosPath);
 const productos     = require(productosPath);
 
+// --- Valores permitidos ---
+const ETAPAS              = ['Nueva', 'En proceso', 'Completada', 'Perdida'];
+const ESTADOS_PRESUPUESTO = ['Borrador', 'Enviado', 'Aceptado', 'Rechazado', 'Cancelado'];
+
 // --- Middleware ---
 app.use((req, res, next) => {
     res.on('finish', () => {
         const url    = pc.gray(pc.bold(req.url));
         const metodo = pc.magenta(pc.bold(req.method));
-        
+
         const status      = res.statusCode;
         const statusMsg   = http.STATUS_CODES[status];
         const statusColor = status < 400 ? pc.green(pc.bold(`${status} ${statusMsg}`)) : pc.red(pc.bold(`${status} ${statusMsg}`));
-        
+
         console.log(`[${metodo}] ${url} --> ${statusColor}`);
     });
     next();
 });
+
+// --- Token para las rutas de escritura (POST, PUT, PATCH, DELETE) ---
+// En /etc/api-rest.env (EnvironmentFile del servicio) solo se guarda el hash SHA-256 del token,
+// asi el token no esta en texto plano ni en el codigo
+const API_TOKEN_HASH    = process.env.API_TOKEN_HASH;
+const METODOS_ESCRITURA = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
+// 401 si no llega token, 403 si llega pero no es el bueno, 503 si el servidor no tiene token configurado
+function verificarToken(req, res, next) {
+    if (!API_TOKEN_HASH) {
+        return res.status(503).json({ error: 'Servidor sin token configurado' });
+    }
+
+    const cabecera = req.get('Authorization') || '';
+    const token    = cabecera.startsWith('Bearer ') ? cabecera.slice(7).trim() : '';
+    if (!token) {
+        return res.status(401).json({ error: 'Falta el token (Authorization: Bearer <token>)' });
+    }
+
+    // Se compara el hash del token recibido con el guardado, con timingSafeEqual para no dar pistas por el tiempo
+    const hash     = crypto.createHash('sha256').update(token).digest();
+    const esperado = Buffer.from(API_TOKEN_HASH, 'hex');
+    if (hash.length !== esperado.length || !crypto.timingSafeEqual(hash, esperado)) {
+        return res.status(403).json({ error: 'Token no valido' });
+    }
+    next();
+}
+
+// Se aplica a todos los metodos de escritura, tambien a las rutas que se añadan despues
+app.use((req, res, next) => {
+    if (!METODOS_ESCRITURA.includes(req.method)) {
+        return next();
+    }
+    verificarToken(req, res, next);
+});
+
+// El id lo pone siempre el servidor: el mayor que haya mas uno
+function siguienteId(lista) {
+    return lista.reduce((max, elem) => Math.max(max, elem.id), 0) + 1;
+}
+
 
 // --- Health Servidor ---
 app.get('/health', (req, res) => {
@@ -54,7 +100,7 @@ app.get('/clientes', (req, res) => {
 app.get('/clientes/:id', (req, res) => {
     const id      = Number(req.params.id);
     const cliente = clientes.find(c => c.id === id);
-    
+
     if (!cliente) {
         res.json({ error: 'Cliente no encontrado' });
         return;
@@ -64,13 +110,18 @@ app.get('/clientes/:id', (req, res) => {
 app.post('/clientes', (req, res) => {
     try {
         const body = req.body;
-        if (!body) {
-            return res.status(400).json({ error: 'Cuerpo de la petición invalido' });
+        if (!body || !body.nombre || !body.contacto || !body.correo || !body.telefono) {
+            return res.status(400).json({ error: 'Faltan datos del cliente (nombre, contacto, correo, telefono)' });
         }
-        
-        const id = clientes.length ? clientes[clientes.length - 1].id + 1 : 1;
+
+        // No puede haber dos clientes con el mismo correo
+        const correo = String(body.correo).trim().toLowerCase();
+        if (clientes.some(c => String(c.correo || '').trim().toLowerCase() === correo)) {
+            return res.status(409).json({ error: 'Ya existe un cliente con ese correo' });
+        }
+
         const cliente = {
-            id:       id,
+            id:       siguienteId(clientes),
             nombre:   body.nombre,
             contacto: body.contacto,
             correo:   body.correo,
@@ -81,7 +132,7 @@ app.post('/clientes', (req, res) => {
                 ciudad_provincia: body.direccion?.ciudad_provincia
             }
         };
-        
+
         clientes.push(cliente);
         fs.writeFileSync(clientesPath, JSON.stringify(clientes, null, 4));
         res.status(201).json(cliente);
@@ -96,13 +147,13 @@ app.put('/clientes/:id', (req, res) => {
         if (!body) {
             return res.status(400).json({ error: 'Cuerpo de la peticion invalido' });
         }
-        
+
         const id    = Number(req.params.id);
         const index = clientes.findIndex(c => c.id === id);
         if (index === -1) {
             return res.status(404).json({ error: 'Cliente no encontrado' });
         }
-        
+
         clientes[index] = {
             id:       id,
             nombre:   body.nombre   || clientes[index].nombre,
@@ -115,7 +166,7 @@ app.put('/clientes/:id', (req, res) => {
                 ciudad_provincia: body.direccion?.ciudad_provincia || clientes[index].direccion.ciudad_provincia
             }
         };
-        
+
         fs.writeFileSync(clientesPath, JSON.stringify(clientes, null, 4));
         res.status(200).json(clientes[index]);
     } catch (err) {
@@ -126,12 +177,17 @@ app.put('/clientes/:id', (req, res) => {
 
 // --- Linea Venta ---
 app.get('/lineaventa', (req, res) => {
+    // /lineaventa?idPresupuesto=1 devuelve solo las lineas de ese presupuesto
+    if (req.query.idPresupuesto) {
+        const idPresupuesto = Number(req.query.idPresupuesto);
+        return res.json(lineaventa.filter(l => l.idPresupuesto === idPresupuesto));
+    }
     res.json(lineaventa);
 });
 app.get('/lineaventa/:id', (req, res) => {
     const id = Number(req.params.id);
     const lv = lineaventa.find(l => l.id === id);
-    
+
     if (!lv) {
         return res.status(404).json({ error: 'Linea de venta no encontrada'});
     }
@@ -145,25 +201,187 @@ app.get('/oportunidades', (req, res) => {
 app.get('/oportunidades/:id', (req, res) => {
     const id          = Number(req.params.id);
     const oportunidad = oportunidades.find(op => op.id === id);
-    
+
     if (!oportunidad) {
         return res.status(404).json({ error: 'Oportunidad no encontrada' });
     }
     res.json(oportunidad);
+});
+app.post('/oportunidades', (req, res) => {
+    try {
+        const body = req.body;
+        if (!body || !body.asunto || !body.idCliente) {
+            return res.status(400).json({ error: 'Faltan datos de la oportunidad (asunto, idCliente)' });
+        }
+
+        const etapa = body.etapa || 'Nueva';
+        if (!ETAPAS.includes(etapa)) {
+            return res.status(400).json({ error: `Etapa no valida, tiene que ser una de estas: ${ETAPAS.join(', ')}` });
+        }
+        if (etapa === 'Perdida' && !body.motivoPerdida) {
+            return res.status(400).json({ error: 'Una oportunidad perdida necesita el motivo de perdida' });
+        }
+
+        const idCliente = Number(body.idCliente);
+        if (!clientes.some(c => c.id === idCliente)) {
+            return res.status(404).json({ error: 'Cliente no encontrado' });
+        }
+
+        // Un cliente no puede tener dos oportunidades con el mismo asunto
+        const asunto = String(body.asunto).trim();
+        if (oportunidades.some(op => op.idCliente === idCliente &&
+                                     String(op.asunto || '').trim().toLowerCase() === asunto.toLowerCase())) {
+            return res.status(409).json({ error: 'El cliente ya tiene una oportunidad con ese asunto' });
+        }
+
+        const oportunidad = {
+            id:                   siguienteId(oportunidades),
+            asunto:               asunto,
+            idCliente:            idCliente,
+            idResponsable:        body.idResponsable ?? null,
+            etapa:                etapa,
+            fechaIngresoEstimada: body.fechaIngresoEstimada || null,
+            fechaCierreEstimada:  body.fechaCierreEstimada  || null,
+            motivoPerdida:        etapa === 'Perdida' ? body.motivoPerdida : null
+        };
+
+        oportunidades.push(oportunidad);
+        fs.writeFileSync(oportunidadesPath, JSON.stringify(oportunidades, null, 4));
+        res.status(201).json(oportunidad);
+    } catch (err) {
+        console.error('Error al insertar:', err);
+        res.status(500).json({ error: 'No se ha podido insertar' });
+    }
 });
 
 // --- Presupuestos ---
 app.get('/presupuestos', (req, res) => {
     res.json(presupuestos);
 });
-app.get('presupuestos/:id', (req, res) => {
+app.get('/presupuestos/:id', (req, res) => {
     const id = Number(req.params.id);
     const pr = presupuestos.find(p => p.id === id);
-    
+
     if (!pr) {
         return res.status(404).json({error: 'Presupuesto no encontrado' });
     }
     res.json(pr);
+});
+app.post('/presupuestos', (req, res) => {
+    try {
+        const body = req.body;
+        if (!body || !body.idCliente || !body.fecha) {
+            return res.status(400).json({ error: 'Faltan datos del pedido (idCliente, fecha)' });
+        }
+
+        const estado = body.estado || 'Borrador';
+        if (!ESTADOS_PRESUPUESTO.includes(estado)) {
+            return res.status(400).json({ error: `Estado no valido, tiene que ser uno de estos: ${ESTADOS_PRESUPUESTO.join(', ')}` });
+        }
+
+        const lineas = Array.isArray(body.lineas) ? body.lineas : [];
+        if (lineas.some(l => !(Number(l.cantidad) > 0))) {
+            return res.status(400).json({ error: 'Las cantidades de las lineas tienen que ser mayores que 0' });
+        }
+
+        const idCliente = Number(body.idCliente);
+        if (!clientes.some(c => c.id === idCliente)) {
+            return res.status(404).json({ error: 'Cliente no encontrado' });
+        }
+
+        // Si viene de una oportunidad: tiene que existir, ser del mismo cliente, seguir abierta
+        // y no tener ya un presupuesto (un presupuesto por oportunidad, salvo que el anterior este cancelado)
+        let oportunidad = null;
+        if (body.idOportunidad) {
+            const idOportunidad = Number(body.idOportunidad);
+            oportunidad = oportunidades.find(op => op.id === idOportunidad);
+            if (!oportunidad) {
+                return res.status(404).json({ error: 'Oportunidad no encontrada' });
+            }
+            if (oportunidad.idCliente !== idCliente) {
+                return res.status(409).json({ error: 'La oportunidad es de otro cliente' });
+            }
+            if (oportunidad.etapa === 'Completada' || oportunidad.etapa === 'Perdida') {
+                return res.status(409).json({ error: `La oportunidad esta ${oportunidad.etapa.toLowerCase()}, no se le puede crear presupuesto` });
+            }
+            if (presupuestos.some(p => p.idOportunidad === idOportunidad && p.estado !== 'Cancelado')) {
+                return res.status(409).json({ error: 'La oportunidad ya tiene un presupuesto' });
+            }
+        }
+
+        // Todos los productos de las lineas tienen que existir en el catalogo
+        for (const l of lineas) {
+            if (!productos.some(p => p.id === Number(l.idProducto))) {
+                return res.status(404).json({ error: `Producto ${l.idProducto} no encontrado` });
+            }
+        }
+
+        const id = siguienteId(presupuestos);
+        const presupuesto = {
+            id:            id,
+            idCliente:     idCliente,
+            idOportunidad: oportunidad ? oportunidad.id : null,
+            fecha:         body.fecha,
+            estado:        estado,
+            fechaValidez:  body.fechaValidez || null
+        };
+
+        // Las lineas vienen dentro del pedido y se guardan enlazadas con su id.
+        // El precio es siempre el del catalogo (no hay tarifas especiales)
+        let idLinea = siguienteId(lineaventa);
+        for (const l of lineas) {
+            const producto = productos.find(p => p.id === Number(l.idProducto));
+            const cantidad = Number(l.cantidad);
+            const iva      = l.iva ?? 21;
+            lineaventa.push({
+                id:            idLinea++,
+                idProducto:    producto.id,
+                descripcion:   l.descripcion || producto.nombre,
+                cantidad:      cantidad,
+                precio:        producto.precio,
+                iva:           iva,
+                total:         Number((cantidad * producto.precio * (1 + iva / 100)).toFixed(2)),
+                idPresupuesto: id
+            });
+        }
+
+        presupuestos.push(presupuesto);
+        fs.writeFileSync(presupuestosPath, JSON.stringify(presupuestos, null, 4));
+        fs.writeFileSync(lineaventaPath, JSON.stringify(lineaventa, null, 4));
+
+        // Recurso relacionado: al tener presupuesto, la oportunidad deja de estar en "Nueva"
+        if (oportunidad && oportunidad.etapa === 'Nueva') {
+            oportunidad.etapa = 'En proceso';
+            fs.writeFileSync(oportunidadesPath, JSON.stringify(oportunidades, null, 4));
+        }
+
+        res.status(201).json(presupuesto);
+    } catch (err) {
+        console.error('Error al insertar:', err);
+        res.status(500).json({ error: 'No se ha podido insertar' });
+    }
+});
+app.delete('/presupuestos/:id', (req, res) => {
+    try {
+        const id    = Number(req.params.id);
+        const index = presupuestos.findIndex(p => p.id === id);
+        if (index === -1) {
+            return res.status(404).json({ error: 'Presupuesto no encontrado' });
+        }
+
+        presupuestos.splice(index, 1);
+        // Se borran tambien sus lineas para que no queden sueltas
+        for (let i = lineaventa.length - 1; i >= 0; i--) {
+            if (lineaventa[i].idPresupuesto === id) lineaventa.splice(i, 1);
+        }
+
+        fs.writeFileSync(presupuestosPath, JSON.stringify(presupuestos, null, 4));
+        fs.writeFileSync(lineaventaPath, JSON.stringify(lineaventa, null, 4));
+        res.status(204).end();
+    } catch (err) {
+        console.error('Error al eliminar:', err);
+        res.status(500).json({ error: 'No se ha podido eliminar' });
+    }
 });
 
 // -- Productos ---
@@ -173,7 +391,7 @@ app.get('/productos', (req, res) => {
 app.get('/productos/:id', (req, res) => {
     const id  = Number(req.params.id);
     const pro = productos.find(p => p.id === id);
-    
+
     if (!pro) {
         return res.status(404).json({error: 'Producto no encontrado' });
     }
