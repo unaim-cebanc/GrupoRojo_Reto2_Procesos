@@ -5,8 +5,6 @@ const http    = require('http');
 const path    = require('path');
 const fs      = require('node:fs');
 const crypto  = require('node:crypto');
-const { describe } = require('node:test');
-const { act } = require('react');
 
 // --- Configuración server ---
 const app  = express();
