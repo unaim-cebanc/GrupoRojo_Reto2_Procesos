@@ -7,7 +7,8 @@ const fs      = require('node:fs');
 
 // --- Configuración server ---
 const app  = express();
-const port = 2080;
+const port = process.env.API_PORT || 2080;
+const host = process.env.API_HOST; // sin definir escucha en todas las interfaces
 app.use(express.json());
 
 // --- Jsons ---
@@ -251,6 +252,6 @@ app.get('/productos/:id', (req, res) => {
 });
 
 // --- Listen Servidor ---
-app.listen(port, () => {
+app.listen(port, host, () => {
     console.log(pc.yellow(pc.bold(`Escuchando en el puerto -> ${port}`)));
 });
