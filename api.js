@@ -5,6 +5,8 @@ const http    = require('http');
 const path    = require('path');
 const fs      = require('node:fs');
 const crypto  = require('node:crypto');
+const { describe } = require('node:test');
+const { act } = require('react');
 
 // --- Configuración server ---
 const app  = express();
@@ -27,6 +29,11 @@ const productos     = require(productosPath);
 // --- Valores permitidos ---
 const ETAPAS              = ['Nueva', 'En proceso', 'Completada', 'Perdida'];
 const ESTADOS_PRESUPUESTO = ['Borrador', 'Enviado', 'Aceptado', 'Rechazado', 'Cancelado'];
+const TIPOS = {
+    Llamada: 'llamadas',
+    Reunión: 'reuniones',
+    Nota: 'notas'
+};
 
 // --- Middleware ---
 app.use((req, res, next) => {
@@ -251,6 +258,51 @@ app.post('/oportunidades', (req, res) => {
     } catch (err) {
         console.error('Error al insertar:', err);
         res.status(500).json({ error: 'No se ha podido insertar' });
+    }
+});
+app.get('/oportunidades/:id/actuaciones', (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const op = oportunidades.find(o => o.id === id);
+        if (!op) return res.status(404).json({ error: 'Oportunidad no encontrada' });
+        
+        const actuaciones = []
+        for (const [tipo, campo] of Object.entries(TIPOS)) {
+            for (const a of op[campo] ?? []) {
+                actuaciones.push({ tipo, fecha: a.fecha, descripcion: a.descripcion });
+            }
+        }
+        actuaciones.sort((a, b) => b.fecha.localeCompare(a.fecha));
+        res.json(actuaciones)
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Error interno' });
+    }
+});
+app.post('/oportunidades/:id/actuaciones', async (req, res) => {
+    const id = Number(req.params.id);
+    const { tipo, fecha, descripcion } = req.body ?? {};
+    
+    const campo = TIPOS[tipo];
+    if (!campo) {
+    return res.status(400).json({ error: 'Tipo no válido. Use Llamada, Reunión o Nota' });
+    }
+    if (typeof descripcion !== 'string' || descripcion.trim() === '') {
+    return res.status(400).json({ error: 'La descripción es obligatoria' });
+    }
+    try {
+        const op = oportunidades.find(o => o.id === id);
+        if (!op) return null;
+        if (!Array.isArray(op[campo])) op[campo] = [];
+        const registro = { fecha, descripcion: descripcion.trim() };
+        op[campo].push(registro);
+        fs.writeFileSync(oportunidadesPath, JSON.stringify(oportunidades, null, 4), 'utf-8')
+        const nueva = { tipo, ...registro };
+        if (!nueva) return res.status(404).json({ error: 'Oportunidad no encontrada' });
+        res.status(201).json(nueva);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Error interno' });
     }
 });
 
