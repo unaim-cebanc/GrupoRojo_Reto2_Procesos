@@ -29,6 +29,8 @@ data/lineaventa.json
 data/productos.json
 ```
 
+La API crea sola un sexto fichero, `data/contadores.json`, la primera vez que se da de alta algo. Ahí guarda el último id que ha dado de cada recurso (ver apartado 4).
+
 Sin la variable `API_TOKEN_HASH`, las consultas (GET) funcionan, pero cualquier escritura devuelve **503**. Para hacer pruebas en local:
 
 ```bash
@@ -165,14 +167,32 @@ El enunciado dice que el catálogo de productos no tiene altas ni modificaciones
 
 ## 4. Reglas de negocio
 
-- **El id lo pone siempre el servidor:** el mayor que haya, más uno. Si el cliente manda un `id`, se ignora.
-- **Cambiar la etapa de una oportunidad cambia sus presupuestos abiertos** (los que están en `Borrador` o `Enviado`):
-  - Si la oportunidad pasa a `Completada`, esos presupuestos pasan a `Aceptado`.
-  - Si pasa a `Perdida`, pasan a `Rechazado`.
+- **El id lo pone siempre el servidor y no se repite nunca.** Si el cliente manda un `id`, se ignora. Ver más abajo qué pasa con los ids al borrar.
+- **Ganar una oportunidad no confirma su presupuesto.** Pasar la oportunidad a `Completada` no toca sus presupuestos. Igual que en Odoo, ganar la oportunidad y confirmar el presupuesto (convertirlo en pedido) son dos acciones distintas.
+- **Perder una oportunidad cancela sus presupuestos abiertos.** Si pasa a `Perdida`, sus presupuestos en `Borrador` o `Enviado` pasan a `Cancelado`. No se borran: se conservan y se ven como cancelados. Si después la oportunidad se recupera (se cambia a otra etapa), se le puede hacer un presupuesto nuevo, porque el cancelado ya no cuenta.
 - **Crear un presupuesto para una oportunidad `Nueva`** la pasa a `En proceso`.
 - **Una oportunidad solo puede tener un presupuesto activo.** Para hacer otro, el anterior tiene que estar `Cancelado`.
 - **El precio de cada línea sale siempre del catálogo.** No se acepta el que mande el cliente. El IVA es 21 si no se indica otro.
-- **No se borra nada que tenga datos colgando** (409). Primero hay que borrar lo que depende de ello: el presupuesto antes que la oportunidad, y la oportunidad antes que el cliente. Así nunca hay un presupuesto apuntando a una oportunidad o un cliente que ya no existe. La excepción son las líneas de un presupuesto: se borran junto con él, porque no tienen sentido solas.
+- **No se borra nada que tenga datos colgando** (409). Primero hay que borrar lo que depende de ello: el presupuesto antes que la oportunidad, y la oportunidad antes que el cliente. Así nunca hay un presupuesto apuntando a una oportunidad o un cliente que ya no existe. Las dependencias se comprueban con `some()` / `filter()` sobre las listas. La excepción son las líneas de un presupuesto: se borran junto con él, porque no tienen sentido solas.
+
+### Qué pasa con los ids al borrar
+
+Si el id nuevo fuera simplemente "el mayor que hay + 1", al borrar el último registro su id se volvería a usar:
+
+```
+clientes: 1, 2, 3   →  DELETE /clientes/3  →  clientes: 1, 2
+POST /clientes      →  el mayor es 2, así que el nuevo sería el 3 otra vez
+```
+
+Eso es un problema: cualquier cosa que guardara el 3 (un log, un informe exportado, otra pantalla abierta) pasaría a apuntar a un cliente distinto sin que nadie se entere.
+
+Para evitarlo, la API guarda en `data/contadores.json` el último id que ha dado de cada recurso:
+
+```json
+{ "clientes": 3, "oportunidades": 6, "presupuestos": 5, "lineaventa": 12 }
+```
+
+`siguienteId(recurso, lista)` coge el mayor entre ese contador y el mayor id de la lista, le suma uno y actualiza el contador. Así, después de borrar el 3 el siguiente cliente es el **4**. El contador se guarda con `guardarJson` en la misma operación que el alta: si el alta falla, el contador tampoco cambia en disco.
 
 ---
 
@@ -210,7 +230,27 @@ function guardarJson(...ficheros) {
 
 ---
 
-## 6. Probar la API con curl
+## 6. Detalles técnicos
+
+### Por qué los middleware van antes de las rutas
+
+Express pasa cada petición por los `app.use(...)` y las rutas **en el orden en que se registran**. La primera ruta que responde termina la petición y lo que esté registrado después ya no se ejecuta. Por eso, en `api.js`, el orden es:
+
+1. `express.json()`: convierte el cuerpo de la petición en `req.body`. Si fuera después de las rutas, en los POST y PUT `req.body` llegaría vacío.
+2. **El logger:** se apunta a `res.on('finish')`, que salta cuando la respuesta ya se ha enviado. Por eso puede mostrar el código final (200, 404, 409...) en verde (2xx/3xx) o en rojo (4xx/5xx). No cambia la respuesta, solo la escribe en consola. Si estuviera después de las rutas, no vería las peticiones que ya ha contestado una ruta.
+3. **El token:** tiene que ir antes para cortar con 401/403 las escrituras sin permiso **antes** de que lleguen a la ruta y cambien algo.
+
+### `require()` frente a `fs.readFileSync`
+
+Los cinco `.json` se cargan al arrancar con `require()`. Eso vale porque se leen una sola vez y después la API trabaja con las listas en memoria y las guarda con `guardarJson`.
+
+Pero `require()` tiene una trampa: **guarda en caché lo que lee**. Si se hiciera `require('./data/clientes.json')` otra vez más tarde, no leería el disco, sino que devolvería lo mismo que la primera vez, aunque el fichero haya cambiado. Además, si el fichero no existe, `require()` lanza un error.
+
+Por eso `contadores.json` se lee con `fs.readFileSync` + `JSON.parse`: puede no existir todavía (se crea con el primer alta) y siempre se lee lo que hay de verdad en el disco. Si en algún momento hubiera que releer los datos sin reiniciar la API, habría que hacerlo con `fs.readFileSync`, no con `require()`.
+
+---
+
+## 7. Probar la API con curl
 
 ```bash
 # Comprobar que está viva
@@ -237,7 +277,7 @@ journalctl -u api-rest -f
 
 ---
 
-## 7. Pendiente
+## 8. Pendiente
 
 - `POST /oportunidades/{id}/actuaciones` no responde cuando la oportunidad no existe: la petición se queda esperando. Debería devolver 404.
 - `PUT /clientes/{id}` no comprueba si el correo nuevo ya lo tiene otro cliente. El `POST` sí lo comprueba (409).

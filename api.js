@@ -25,6 +25,14 @@ const oportunidades = require(oportunidadesPath);
 const presupuestos  = require(presupuestosPath);
 const productos     = require(productosPath);
 
+// Ultimo id dado de cada recurso (ver siguienteId). Se lee con fs.readFileSync y no con require()
+// porque la primera vez todavia no existe (se crea en el primer alta) y porque require() guarda
+// el fichero en cache: si se volviera a pedir, devolveria lo del arranque y no lo que hay en disco
+const contadoresPath = path.join(__dirname, 'data', 'contadores.json');
+const contadores     = fs.existsSync(contadoresPath)
+    ? JSON.parse(fs.readFileSync(contadoresPath, 'utf-8'))
+    : {};
+
 // --- Valores permitidos ---
 const ETAPAS              = ['Nueva', 'En proceso', 'Completada', 'Perdida'];
 const ESTADOS_PRESUPUESTO = ['Borrador', 'Enviado', 'Aceptado', 'Rechazado', 'Cancelado'];
@@ -84,9 +92,15 @@ app.use((req, res, next) => {
     verificarToken(req, res, next);
 });
 
-// El id lo pone siempre el servidor: el mayor que haya mas uno
-function siguienteId(lista) {
-    return lista.reduce((max, elem) => Math.max(max, elem.id), 0) + 1;
+// El id lo pone siempre el servidor y nunca se repite, aunque se borre el ultimo registro.
+// Si solo se mirara el mayor id de la lista, al borrar el ultimo su id se volveria a dar en el
+// siguiente alta, y lo que apuntara al registro borrado pasaria a apuntar al nuevo.
+// Por eso en contadores.json se guarda el ultimo id dado de cada recurso, y se guarda en la misma
+// operacion que el alta
+function siguienteId(recurso, lista) {
+    const mayor = lista.reduce((max, elem) => Math.max(max, elem.id), 0);
+    contadores[recurso] = Math.max(contadores[recurso] || 0, mayor) + 1;
+    return contadores[recurso];
 }
 
 // Guarda uno o varios .json en la misma operacion. Primero se escriben todos en ficheros temporales
@@ -101,22 +115,24 @@ function guardarJson(...ficheros) {
     }
 }
 
-// Cambia la etapa de una oportunidad y actualiza sus presupuestos abiertos (Borrador o Enviado):
-// si se completa pasan a Aceptado y si se pierde pasan a Rechazado.
+// Cambia la etapa de una oportunidad. Recurso relacionado: si se pierde, sus presupuestos abiertos
+// (Borrador o Enviado) pasan a Cancelado. Se conservan y quedan marcados como cancelados, y si la
+// oportunidad se recupera se le puede hacer un presupuesto nuevo.
+// Ganarla (Completada) no toca los presupuestos: como en Odoo, ganar la oportunidad y confirmar
+// el presupuesto son acciones distintas.
 // Devuelve true si ha tocado algun presupuesto, para saber si hay que guardar ese fichero tambien
 function aplicarEtapa(oportunidad, etapa, motivoPerdida) {
     oportunidad.etapa         = etapa;
     oportunidad.motivoPerdida = etapa === 'Perdida' ? motivoPerdida : null;
 
-    const nuevoEstado = { 'Completada': 'Aceptado', 'Perdida': 'Rechazado' }[etapa];
-    if (!nuevoEstado) {
+    if (etapa !== 'Perdida') {
         return false;
     }
 
     let cambiados = false;
     for (const p of presupuestos) {
         if (p.idOportunidad === oportunidad.id && (p.estado === 'Borrador' || p.estado === 'Enviado')) {
-            p.estado  = nuevoEstado;
+            p.estado  = 'Cancelado';
             cambiados = true;
         }
     }
@@ -160,7 +176,7 @@ app.post('/clientes', (req, res) => {
         }
 
         const cliente = {
-            id:       siguienteId(clientes),
+            id:       siguienteId('clientes', clientes),
             nombre:   body.nombre,
             contacto: body.contacto,
             correo:   body.correo,
@@ -173,7 +189,7 @@ app.post('/clientes', (req, res) => {
         };
 
         clientes.push(cliente);
-        guardarJson([clientesPath, clientes]);
+        guardarJson([clientesPath, clientes], [contadoresPath, contadores]);
         res.status(201).json(cliente);
     } catch (err) {
         console.error('Error al insertar:', err);
@@ -300,7 +316,7 @@ app.post('/oportunidades', (req, res) => {
         }
 
         const oportunidad = {
-            id:                   siguienteId(oportunidades),
+            id:                   siguienteId('oportunidades', oportunidades),
             asunto:               asunto,
             idCliente:            idCliente,
             idResponsable:        body.idResponsable ?? null,
@@ -311,7 +327,7 @@ app.post('/oportunidades', (req, res) => {
         };
 
         oportunidades.push(oportunidad);
-        guardarJson([oportunidadesPath, oportunidades]);
+        guardarJson([oportunidadesPath, oportunidades], [contadoresPath, contadores]);
         res.status(201).json(oportunidad);
     } catch (err) {
         console.error('Error al insertar:', err);
@@ -549,7 +565,7 @@ app.post('/presupuestos', (req, res) => {
             }
         }
 
-        const id = siguienteId(presupuestos);
+        const id = siguienteId('presupuestos', presupuestos);
         const presupuesto = {
             id:            id,
             idCliente:     idCliente,
@@ -561,13 +577,12 @@ app.post('/presupuestos', (req, res) => {
 
         // Las lineas vienen dentro del pedido y se guardan enlazadas con su id.
         // El precio es siempre el del catalogo (no hay tarifas especiales)
-        let idLinea = siguienteId(lineaventa);
         for (const l of lineas) {
             const producto = productos.find(p => p.id === Number(l.idProducto));
             const cantidad = Number(l.cantidad);
             const iva      = l.iva ?? 21;
             lineaventa.push({
-                id:            idLinea++,
+                id:            siguienteId('lineaventa', lineaventa),
                 idProducto:    producto.id,
                 descripcion:   l.descripcion || producto.nombre,
                 cantidad:      cantidad,
@@ -581,8 +596,8 @@ app.post('/presupuestos', (req, res) => {
         presupuestos.push(presupuesto);
 
         // Recurso relacionado: al tener presupuesto, la oportunidad deja de estar en "Nueva".
-        // Presupuesto, lineas y oportunidad se guardan en la misma operacion
-        const ficheros = [[presupuestosPath, presupuestos], [lineaventaPath, lineaventa]];
+        // Presupuesto, lineas, oportunidad y contadores se guardan en la misma operacion
+        const ficheros = [[presupuestosPath, presupuestos], [lineaventaPath, lineaventa], [contadoresPath, contadores]];
         if (oportunidad && oportunidad.etapa === 'Nueva') {
             oportunidad.etapa = 'En proceso';
             ficheros.push([oportunidadesPath, oportunidades]);
