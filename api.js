@@ -173,7 +173,7 @@ app.post('/clientes', (req, res) => {
         };
 
         clientes.push(cliente);
-        fs.writeFileSync(clientesPath, JSON.stringify(clientes, null, 4));
+        guardarJson([clientesPath, clientes]);
         res.status(201).json(cliente);
     } catch (err) {
         console.error('Error al insertar:', err);
@@ -206,7 +206,7 @@ app.put('/clientes/:id', (req, res) => {
             }
         };
 
-        fs.writeFileSync(clientesPath, JSON.stringify(clientes, null, 4));
+        guardarJson([clientesPath, clientes]);
         res.status(200).json(clientes[index]);
     } catch (err) {
         console.error('Error al modificar:', err);
@@ -311,7 +311,7 @@ app.post('/oportunidades', (req, res) => {
         };
 
         oportunidades.push(oportunidad);
-        fs.writeFileSync(oportunidadesPath, JSON.stringify(oportunidades, null, 4));
+        guardarJson([oportunidadesPath, oportunidades]);
         res.status(201).json(oportunidad);
     } catch (err) {
         console.error('Error al insertar:', err);
@@ -453,7 +453,7 @@ app.post('/oportunidades/:id/actuaciones', async (req, res) => {
         if (!Array.isArray(op[campo])) op[campo] = [];
         const registro = { fecha, descripcion: descripcion.trim() };
         op[campo].push(registro);
-        fs.writeFileSync(oportunidadesPath, JSON.stringify(oportunidades, null, 4), 'utf-8')
+        guardarJson([oportunidadesPath, oportunidades]);
         const nueva = { tipo, ...registro };
         if (!nueva) return res.status(404).json({ error: 'Oportunidad no encontrada' });
         res.status(201).json(nueva);
@@ -579,14 +579,15 @@ app.post('/presupuestos', (req, res) => {
         }
 
         presupuestos.push(presupuesto);
-        fs.writeFileSync(presupuestosPath, JSON.stringify(presupuestos, null, 4));
-        fs.writeFileSync(lineaventaPath, JSON.stringify(lineaventa, null, 4));
 
-        // Recurso relacionado: al tener presupuesto, la oportunidad deja de estar en "Nueva"
+        // Recurso relacionado: al tener presupuesto, la oportunidad deja de estar en "Nueva".
+        // Presupuesto, lineas y oportunidad se guardan en la misma operacion
+        const ficheros = [[presupuestosPath, presupuestos], [lineaventaPath, lineaventa]];
         if (oportunidad && oportunidad.etapa === 'Nueva') {
             oportunidad.etapa = 'En proceso';
-            fs.writeFileSync(oportunidadesPath, JSON.stringify(oportunidades, null, 4));
+            ficheros.push([oportunidadesPath, oportunidades]);
         }
+        guardarJson(...ficheros);
 
         res.status(201).json(presupuesto);
     } catch (err) {
