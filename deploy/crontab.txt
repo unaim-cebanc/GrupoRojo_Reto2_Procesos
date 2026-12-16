@@ -1,0 +1,3 @@
+# Instalar en el cron de root: sudo crontab -e  (pegar la linea de abajo)
+# Comprobar que se ejecuta: sudo journalctl -u cron --since "10 min ago"
+*/2 * * * * /usr/local/bin/watchdog.sh >> /var/log/cron-watchdog.log 2>&1

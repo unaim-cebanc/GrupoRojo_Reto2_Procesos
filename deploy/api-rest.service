@@ -1,0 +1,17 @@
+[Unit]
+Description=API REST Reto 2 (Grupo Rojo)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/api-rest
+# Puerto, host y token salen de aqui (chmod 600, propietario root)
+EnvironmentFile=/etc/api-rest.env
+ExecStart=/usr/bin/node /opt/api-rest/api.js
+# Reinicia si el proceso muere, pero no si se queda colgado: eso lo cubre el watchdog
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
