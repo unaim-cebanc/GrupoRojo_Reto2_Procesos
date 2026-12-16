@@ -5,12 +5,11 @@ const http    = require('http');
 const path    = require('path');
 const fs      = require('node:fs');
 const crypto  = require('node:crypto');
-const { describe } = require('node:test');
-const { act } = require('react');
 
 // --- Configuración server ---
 const app  = express();
-const port = 2080;
+const port = process.env.API_PORT || 2080;
+const host = process.env.API_HOST; // sin definir escucha en todas las interfaces
 app.use(express.json());
 
 // --- Jsons ---
@@ -88,6 +87,40 @@ app.use((req, res, next) => {
 // El id lo pone siempre el servidor: el mayor que haya mas uno
 function siguienteId(lista) {
     return lista.reduce((max, elem) => Math.max(max, elem.id), 0) + 1;
+}
+
+// Guarda uno o varios .json en la misma operacion. Primero se escriben todos en ficheros temporales
+// y solo si han salido todos bien se renombran encima de los buenos. Si falla una escritura,
+// los .json originales quedan intactos y no se queda un fichero cambiado y el otro no
+function guardarJson(...ficheros) {
+    for (const [ruta, datos] of ficheros) {
+        fs.writeFileSync(ruta + '.tmp', JSON.stringify(datos, null, 4));
+    }
+    for (const [ruta] of ficheros) {
+        fs.renameSync(ruta + '.tmp', ruta);
+    }
+}
+
+// Cambia la etapa de una oportunidad y actualiza sus presupuestos abiertos (Borrador o Enviado):
+// si se completa pasan a Aceptado y si se pierde pasan a Rechazado.
+// Devuelve true si ha tocado algun presupuesto, para saber si hay que guardar ese fichero tambien
+function aplicarEtapa(oportunidad, etapa, motivoPerdida) {
+    oportunidad.etapa         = etapa;
+    oportunidad.motivoPerdida = etapa === 'Perdida' ? motivoPerdida : null;
+
+    const nuevoEstado = { 'Completada': 'Aceptado', 'Perdida': 'Rechazado' }[etapa];
+    if (!nuevoEstado) {
+        return false;
+    }
+
+    let cambiados = false;
+    for (const p of presupuestos) {
+        if (p.idOportunidad === oportunidad.id && (p.estado === 'Borrador' || p.estado === 'Enviado')) {
+            p.estado  = nuevoEstado;
+            cambiados = true;
+        }
+    }
+    return cambiados;
 }
 
 
@@ -258,6 +291,105 @@ app.post('/oportunidades', (req, res) => {
     } catch (err) {
         console.error('Error al insertar:', err);
         res.status(500).json({ error: 'No se ha podido insertar' });
+    }
+});
+// Modifica los campos permitidos de una oportunidad. El id no se puede cambiar.
+// Los campos que no vengan en el cuerpo se quedan como estaban
+app.put('/oportunidades/:id', (req, res) => {
+    try {
+        const body = req.body;
+        if (!body || typeof body !== 'object') {
+            return res.status(400).json({ error: 'Cuerpo de la peticion invalido' });
+        }
+
+        const id          = Number(req.params.id);
+        const oportunidad = oportunidades.find(op => op.id === id);
+        if (!oportunidad) {
+            return res.status(404).json({ error: 'Oportunidad no encontrada' });
+        }
+
+        const etapa = body.etapa ?? oportunidad.etapa;
+        if (!ETAPAS.includes(etapa)) {
+            return res.status(400).json({ error: `Etapa no valida, tiene que ser una de estas: ${ETAPAS.join(', ')}` });
+        }
+        const motivoPerdida = body.motivoPerdida ?? oportunidad.motivoPerdida;
+        if (etapa === 'Perdida' && !motivoPerdida) {
+            return res.status(400).json({ error: 'Una oportunidad perdida necesita el motivo de perdida' });
+        }
+
+        const asunto = body.asunto !== undefined ? String(body.asunto).trim() : oportunidad.asunto;
+        if (!asunto) {
+            return res.status(400).json({ error: 'El asunto no puede estar vacio' });
+        }
+
+        const idCliente = body.idCliente !== undefined ? Number(body.idCliente) : oportunidad.idCliente;
+        if (!clientes.some(c => c.id === idCliente)) {
+            return res.status(404).json({ error: 'Cliente no encontrado' });
+        }
+
+        // Si ya tiene presupuesto, el presupuesto es de ese cliente y no se puede cambiar
+        if (idCliente !== oportunidad.idCliente && presupuestos.some(p => p.idOportunidad === id)) {
+            return res.status(409).json({ error: 'La oportunidad ya tiene presupuesto, no se le puede cambiar el cliente' });
+        }
+
+        // Igual que en el alta: un cliente no puede tener dos oportunidades con el mismo asunto
+        if (oportunidades.some(op => op.id !== id && op.idCliente === idCliente &&
+                                     String(op.asunto || '').trim().toLowerCase() === asunto.toLowerCase())) {
+            return res.status(409).json({ error: 'El cliente ya tiene una oportunidad con ese asunto' });
+        }
+
+        oportunidad.asunto        = asunto;
+        oportunidad.idCliente     = idCliente;
+        oportunidad.idResponsable = body.idResponsable ?? oportunidad.idResponsable;
+        if (body.fechaIngresoEstimada !== undefined) oportunidad.fechaIngresoEstimada = body.fechaIngresoEstimada || null;
+        if (body.fechaCierreEstimada  !== undefined) oportunidad.fechaCierreEstimada  = body.fechaCierreEstimada  || null;
+
+        const presupuestosCambiados = etapa !== oportunidad.etapa
+            ? aplicarEtapa(oportunidad, etapa, motivoPerdida)
+            : false;
+        if (etapa === 'Perdida') oportunidad.motivoPerdida = motivoPerdida;
+
+        if (presupuestosCambiados) {
+            guardarJson([oportunidadesPath, oportunidades], [presupuestosPath, presupuestos]);
+        } else {
+            guardarJson([oportunidadesPath, oportunidades]);
+        }
+        res.status(200).json(oportunidad);
+    } catch (err) {
+        console.error('Error al modificar:', err);
+        res.status(500).json({ error: 'No se ha podido modificar' });
+    }
+});
+// Cambio de estado: pasa la oportunidad a otra etapa y actualiza sus presupuestos abiertos
+app.put('/oportunidades/:id/etapa', (req, res) => {
+    try {
+        const body        = req.body || {};
+        const id          = Number(req.params.id);
+        const oportunidad = oportunidades.find(op => op.id === id);
+        if (!oportunidad) {
+            return res.status(404).json({ error: 'Oportunidad no encontrada' });
+        }
+
+        const etapa = body.etapa;
+        if (!ETAPAS.includes(etapa)) {
+            return res.status(400).json({ error: `Etapa no valida, tiene que ser una de estas: ${ETAPAS.join(', ')}` });
+        }
+        if (etapa === oportunidad.etapa) {
+            return res.status(409).json({ error: `La oportunidad ya esta en la etapa ${etapa}` });
+        }
+        if (etapa === 'Perdida' && !body.motivoPerdida) {
+            return res.status(400).json({ error: 'Una oportunidad perdida necesita el motivo de perdida' });
+        }
+
+        if (aplicarEtapa(oportunidad, etapa, body.motivoPerdida)) {
+            guardarJson([oportunidadesPath, oportunidades], [presupuestosPath, presupuestos]);
+        } else {
+            guardarJson([oportunidadesPath, oportunidades]);
+        }
+        res.status(200).json(oportunidad);
+    } catch (err) {
+        console.error('Error al cambiar la etapa:', err);
+        res.status(500).json({ error: 'No se ha podido cambiar la etapa' });
     }
 });
 app.get('/oportunidades/:id/actuaciones', (req, res) => {
@@ -451,6 +583,6 @@ app.get('/productos/:id', (req, res) => {
 });
 
 // --- Listen Servidor ---
-app.listen(port, () => {
+app.listen(port, host, () => {
     console.log(pc.yellow(pc.bold(`Escuchando en el puerto -> ${port}`)));
 });
