@@ -142,8 +142,7 @@ app.get('/clientes/:id', (req, res) => {
     const cliente = clientes.find(c => c.id === id);
 
     if (!cliente) {
-        res.json({ error: 'Cliente no encontrado' });
-        return;
+        return res.status(404).json({ error: 'Cliente no encontrado' });
     }
     res.json(cliente);
 });
@@ -212,6 +211,32 @@ app.put('/clientes/:id', (req, res) => {
     } catch (err) {
         console.error('Error al modificar:', err);
         res.status(500).json({ error: 'No se ha podido modificar' });
+    }
+});
+// Un cliente solo se puede borrar si no tiene oportunidades ni presupuestos,
+// si no se quedarian apuntando a un cliente que ya no existe
+app.delete('/clientes/:id', (req, res) => {
+    try {
+        const id    = Number(req.params.id);
+        const index = clientes.findIndex(c => c.id === id);
+        if (index === -1) {
+            return res.status(404).json({ error: 'Cliente no encontrado' });
+        }
+
+        const numOportunidades = oportunidades.filter(op => op.idCliente === id).length;
+        const numPresupuestos  = presupuestos.filter(p => p.idCliente === id).length;
+        if (numOportunidades > 0 || numPresupuestos > 0) {
+            return res.status(409).json({
+                error: `No se puede borrar el cliente: tiene ${numOportunidades} oportunidad(es) y ${numPresupuestos} presupuesto(s)`
+            });
+        }
+
+        clientes.splice(index, 1);
+        guardarJson([clientesPath, clientes]);
+        res.status(204).end();
+    } catch (err) {
+        console.error('Error al eliminar:', err);
+        res.status(500).json({ error: 'No se ha podido eliminar' });
     }
 });
 
@@ -437,6 +462,30 @@ app.post('/oportunidades/:id/actuaciones', async (req, res) => {
         res.status(500).json({ error: 'Error interno' });
     }
 });
+// Una oportunidad con presupuestos no se puede borrar: primero hay que borrar sus presupuestos
+app.delete('/oportunidades/:id', (req, res) => {
+    try {
+        const id    = Number(req.params.id);
+        const index = oportunidades.findIndex(op => op.id === id);
+        if (index === -1) {
+            return res.status(404).json({ error: 'Oportunidad no encontrada' });
+        }
+
+        const numPresupuestos = presupuestos.filter(p => p.idOportunidad === id).length;
+        if (numPresupuestos > 0) {
+            return res.status(409).json({
+                error: `No se puede borrar la oportunidad: tiene ${numPresupuestos} presupuesto(s)`
+            });
+        }
+
+        oportunidades.splice(index, 1);
+        guardarJson([oportunidadesPath, oportunidades]);
+        res.status(204).end();
+    } catch (err) {
+        console.error('Error al eliminar:', err);
+        res.status(500).json({ error: 'No se ha podido eliminar' });
+    }
+});
 
 // --- Presupuestos ---
 app.get('/presupuestos', (req, res) => {
@@ -559,8 +608,7 @@ app.delete('/presupuestos/:id', (req, res) => {
             if (lineaventa[i].idPresupuesto === id) lineaventa.splice(i, 1);
         }
 
-        fs.writeFileSync(presupuestosPath, JSON.stringify(presupuestos, null, 4));
-        fs.writeFileSync(lineaventaPath, JSON.stringify(lineaventa, null, 4));
+        guardarJson([presupuestosPath, presupuestos], [lineaventaPath, lineaventa]);
         res.status(204).end();
     } catch (err) {
         console.error('Error al eliminar:', err);
