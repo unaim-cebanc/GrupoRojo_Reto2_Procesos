@@ -122,14 +122,16 @@ Etapas válidas: `Nueva`, `En proceso`, `Completada` y `Perdida`.
 |---|---|---|---|
 | GET | `/oportunidades` | 200, lista | — |
 | GET | `/oportunidades/{id}` | 200 | 404 no existe |
-| POST | `/oportunidades` | 201 | 400 faltan `asunto` o `idCliente`, la etapa no es válida, o es `Perdida` sin `motivoPerdida` · 404 el cliente no existe · 409 el cliente ya tiene una oportunidad con ese asunto |
-| PUT | `/oportunidades/{id}` | 200, la oportunidad modificada | 400 etapa no válida, `Perdida` sin motivo o asunto vacío · 404 no existe la oportunidad o el cliente · 409 asunto repetido para ese cliente · 409 se intenta cambiar el cliente y la oportunidad ya tiene presupuesto |
+| POST | `/oportunidades` | 201 | 400 faltan `asunto` o `idCliente`, la etapa no es válida, es `Perdida` sin `motivoPerdida`, o el `ingresoPrevisto` no es un número ≥ 0 · 404 el cliente no existe · 409 el cliente ya tiene una oportunidad con ese asunto |
+| PUT | `/oportunidades/{id}` | 200, la oportunidad modificada | 400 etapa no válida, `Perdida` sin motivo, asunto vacío o `ingresoPrevisto` no válido · 404 no existe la oportunidad o el cliente · 409 asunto repetido para ese cliente · 409 se intenta cambiar el cliente y la oportunidad ya tiene presupuesto |
 | PUT | `/oportunidades/{id}/etapa` | 200 | 400 etapa no válida o `Perdida` sin motivo · 404 no existe · **409 ya está en esa etapa** |
 | DELETE | `/oportunidades/{id}` | 204 | 404 no existe · **409 tiene presupuestos** |
 | GET | `/oportunidades/{id}/actuaciones` | 200, lista de llamadas, reuniones y notas, de la más nueva a la más vieja | 404 no existe |
 | POST | `/oportunidades/{id}/actuaciones` | 201 | 400 `tipo` no es `Llamada`, `Reunión` ni `Nota`, o falta `descripcion` |
 
-En el `PUT /oportunidades/{id}` se pueden mandar estos campos: `asunto`, `idCliente`, `idResponsable`, `etapa`, `fechaIngresoEstimada`, `fechaCierreEstimada` y `motivoPerdida`. Los campos que no se mandan se quedan como estaban. El `id` nunca se cambia.
+En el `PUT /oportunidades/{id}` se pueden mandar estos campos: `asunto`, `idCliente`, `idResponsable`, `etapa`, `ingresoPrevisto`, `fechaIngresoEstimada`, `fechaCierreEstimada` y `motivoPerdida`. Los campos que no se mandan se quedan como estaban. El `id` nunca se cambia.
+
+`ingresoPrevisto` es el dinero que se espera ganar con la oportunidad, en euros. Es opcional: si no se manda o se manda vacío queda `null`. Si se manda, tiene que ser un número mayor o igual que 0 y se guarda redondeado a céntimos. Es el importe que suma el informe de oportunidades. Las oportunidades antiguas que no lo tienen se tratan como `null`.
 
 Ejemplo de cambio de etapa:
 

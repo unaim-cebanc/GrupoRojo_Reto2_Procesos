@@ -115,6 +115,19 @@ function guardarJson(...ficheros) {
     }
 }
 
+// El ingreso previsto de una oportunidad (en euros) es opcional: si no viene o viene vacio se guarda null.
+// Si viene, tiene que ser un numero mayor o igual que 0. Se redondea a dos decimales (centimos)
+function leerIngreso(valor) {
+    if (valor === undefined || valor === null || valor === '') {
+        return { valor: null };
+    }
+    const numero = Number(valor);
+    if (!Number.isFinite(numero) || numero < 0) {
+        return { error: 'El ingreso previsto tiene que ser un numero mayor o igual que 0' };
+    }
+    return { valor: Math.round(numero * 100) / 100 };
+}
+
 // Cambia la etapa de una oportunidad. Recurso relacionado: si se pierde, sus presupuestos abiertos
 // (Borrador o Enviado) pasan a Cancelado. Se conservan y quedan marcados como cancelados, y si la
 // oportunidad se recupera se le puede hacer un presupuesto nuevo.
@@ -303,6 +316,11 @@ app.post('/oportunidades', (req, res) => {
             return res.status(400).json({ error: 'Una oportunidad perdida necesita el motivo de perdida' });
         }
 
+        const ingreso = leerIngreso(body.ingresoPrevisto);
+        if (ingreso.error) {
+            return res.status(400).json({ error: ingreso.error });
+        }
+
         const idCliente = Number(body.idCliente);
         if (!clientes.some(c => c.id === idCliente)) {
             return res.status(404).json({ error: 'Cliente no encontrado' });
@@ -321,6 +339,7 @@ app.post('/oportunidades', (req, res) => {
             idCliente:            idCliente,
             idResponsable:        body.idResponsable ?? null,
             etapa:                etapa,
+            ingresoPrevisto:      ingreso.valor,
             fechaIngresoEstimada: body.fechaIngresoEstimada || null,
             fechaCierreEstimada:  body.fechaCierreEstimada  || null,
             motivoPerdida:        etapa === 'Perdida' ? body.motivoPerdida : null
@@ -363,6 +382,11 @@ app.put('/oportunidades/:id', (req, res) => {
             return res.status(400).json({ error: 'El asunto no puede estar vacio' });
         }
 
+        const ingreso = leerIngreso(body.ingresoPrevisto);
+        if (ingreso.error) {
+            return res.status(400).json({ error: ingreso.error });
+        }
+
         const idCliente = body.idCliente !== undefined ? Number(body.idCliente) : oportunidad.idCliente;
         if (!clientes.some(c => c.id === idCliente)) {
             return res.status(404).json({ error: 'Cliente no encontrado' });
@@ -382,6 +406,7 @@ app.put('/oportunidades/:id', (req, res) => {
         oportunidad.asunto        = asunto;
         oportunidad.idCliente     = idCliente;
         oportunidad.idResponsable = body.idResponsable ?? oportunidad.idResponsable;
+        if (body.ingresoPrevisto      !== undefined) oportunidad.ingresoPrevisto      = ingreso.valor;
         if (body.fechaIngresoEstimada !== undefined) oportunidad.fechaIngresoEstimada = body.fechaIngresoEstimada || null;
         if (body.fechaCierreEstimada  !== undefined) oportunidad.fechaCierreEstimada  = body.fechaCierreEstimada  || null;
 
