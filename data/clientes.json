@@ -1,0 +1,144 @@
+[
+    {
+        "id": 1,
+        "nombre": "Innovatech Soluciones S.L.",
+        "contacto": "Laura Martínez Ruiz",
+        "correo": "laura.martinez@innovatech.example",
+        "telefono": "+34 912 345 601",
+        "direccion": {
+            "calle": "Calle de Alcalá 142",
+            "codigo_postal": "28009",
+            "ciudad_provincia": "Madrid (Madrid)"
+        }
+    },
+    {
+        "id": 2,
+        "nombre": "Distribuciones Norte S.A.",
+        "contacto": "Carlos Etxeberria Goñi",
+        "correo": "carlos.etxeberria@disnorte.example",
+        "telefono": "+34 943 210 482",
+        "direccion": {
+            "calle": "Avenida de la Libertad 25",
+            "codigo_postal": "20004",
+            "ciudad_provincia": "Donostia-San Sebastián (Gipuzkoa)"
+        }
+    },
+    {
+        "id": 3,
+        "nombre": "Green Logistics Ibérica",
+        "contacto": "Marta Fernández López",
+        "correo": "marta.fernandez@greenlogistics.example",
+        "telefono": "+34 934 567 823",
+        "direccion": {
+            "calle": "Carrer de Provença 310",
+            "codigo_postal": "08037",
+            "ciudad_provincia": "Barcelona (Barcelona)"
+        }
+    },
+    {
+        "id": 4,
+        "nombre": "Tecnoservicios del Sur",
+        "contacto": "Javier Romero Díaz",
+        "correo": "javier.romero@tecnosur.example",
+        "telefono": "+34 955 678 134",
+        "direccion": {
+            "calle": "Avenida de la Palmera 48",
+            "codigo_postal": "41013",
+            "ciudad_provincia": "Sevilla (Sevilla)"
+        }
+    },
+    {
+        "id": 5,
+        "nombre": "Consultoría Atlántico S.L.U.",
+        "contacto": "Ainhoa Urrutia Zubiri",
+        "correo": "ainhoa.urrutia@atlantico.example",
+        "telefono": "+34 944 123 957",
+        "direccion": {
+            "calle": "Gran Vía de Don Diego López de Haro 33",
+            "codigo_postal": "48011",
+            "ciudad_provincia": "Bilbao (Bizkaia)"
+        }
+    },
+    {
+        "id": 6,
+        "nombre": "Alimentos Mediterráneo S.A.",
+        "contacto": "Pablo Sanz Herrero",
+        "correo": "pablo.sanz@alimed.example",
+        "telefono": "+34 963 789 245",
+        "direccion": {
+            "calle": "Calle de Colón 17",
+            "codigo_postal": "46004",
+            "ciudad_provincia": "Valencia (Valencia)"
+        }
+    },
+    {
+        "id": 7,
+        "nombre": "Construcciones Meseta",
+        "contacto": "Elena Gutiérrez Pardo",
+        "correo": "elena.gutierrez@meseta.example",
+        "telefono": "+34 983 456 718",
+        "direccion": {
+            "calle": "Paseo de Zorrilla 91",
+            "codigo_postal": "47006",
+            "ciudad_provincia": "Valladolid (Valladolid)"
+        }
+    },
+    {
+        "id": 8,
+        "nombre": "DataBridge Analytics",
+        "contacto": "Sergio Navarro Vidal",
+        "correo": "sergio.navarro@databridge.example",
+        "telefono": "+34 910 987 346",
+        "direccion": {
+            "calle": "Paseo de la Castellana 200",
+            "codigo_postal": "28046",
+            "ciudad_provincia": "Madrid (Madrid)"
+        }
+    },
+    {
+        "id": 9,
+        "nombre": "Muebles Cantábrico S.L.",
+        "contacto": "Irene Calvo Arana",
+        "correo": "irene.calvo@mueblescant.example",
+        "telefono": "+34 942 654 089",
+        "direccion": {
+            "calle": "Calle Castelar 12",
+            "codigo_postal": "39004",
+            "ciudad_provincia": "Santander (Cantabria)"
+        }
+    },
+    {
+        "id": 10,
+        "nombre": "Transportes Rápidos Levante",
+        "contacto": "Transportes Rápidos Levante",
+        "correo": "andres.molina@translevante.example",
+        "telefono": "+34 965 321 770",
+        "direccion": {
+            "calle": "Avenida de Maisonnave 54",
+            "codigo_postal": "99999",
+            "ciudad_provincia": "Alicante (Alicante)"
+        }
+    },
+    {
+        "id": 11,
+        "nombre": "prueba",
+        "direccion": {}
+    },
+    {
+        "id": 12,
+        "nombre": "prueba",
+        "direccion": {}
+    },
+    {
+        "id": 13,
+        "nombre": "prueba123",
+        "contacto": "prueba123",
+        "correo": "adsadsadfsf@dsasf",
+        "telefono": "dsadasdsa",
+        "direccion": {
+            "calle": "saddsadsa",
+            "codigo_postal": "12334",
+            "ciudad_provincia": "dsadsads"
+        }
+    }
+]

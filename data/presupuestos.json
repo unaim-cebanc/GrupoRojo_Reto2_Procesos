@@ -1,0 +1,58 @@
+[
+    {
+        "id": 1,
+        "idCliente": 1,
+        "idOportunidad": 1,
+        "fecha": "2026-10-05",
+        "estado": "Aceptado",
+        "fechaValidez": "2026-11-05"
+    },
+    {
+        "id": 2,
+        "idCliente": 2,
+        "idOportunidad": 2,
+        "fecha": "2026-11-15",
+        "estado": "Enviado",
+        "fechaValidez": "2026-12-15"
+    },
+    {
+        "id": 3,
+        "idCliente": 4,
+        "idOportunidad": 4,
+        "fecha": "2026-09-20",
+        "estado": "Rechazado",
+        "fechaValidez": "2026-10-20"
+    },
+    {
+        "id": 4,
+        "idCliente": 2,
+        "idOportunidad": 5,
+        "fecha": "2026-11-25",
+        "estado": "Borrador",
+        "fechaValidez": "2026-12-25"
+    },
+    {
+        "id": 5,
+        "idCliente": 3,
+        "idOportunidad": 3,
+        "fecha": "2026-12-03",
+        "estado": "Borrador",
+        "fechaValidez": "2027-01-03"
+    },
+    {
+        "id": 6,
+        "idCliente": 1,
+        "idOportunidad": null,
+        "fecha": "2026-12-17",
+        "estado": "Aceptado",
+        "fechaValidez": "2027-01-17"
+    },
+    {
+        "id": 7,
+        "idCliente": 1,
+        "idOportunidad": null,
+        "fecha": "2026-12-17",
+        "estado": "Enviado",
+        "fechaValidez": "2027-01-17"
+    }
+]

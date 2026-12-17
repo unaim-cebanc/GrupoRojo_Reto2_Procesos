@@ -1,0 +1,127 @@
+[
+    {
+        "id": 1,
+        "asunto": "Equipación de la temporada 2027 para el club",
+        "idCliente": 1,
+        "idResponsable": 1,
+        "etapa": "Completada",
+        "fechaIngresoEstimada": "2026-10-01",
+        "fechaCierreEstimada": "2026-10-20",
+        "motivoPerdida": null,
+        "llamadas": [
+            {
+                "fecha": "2026-09-28",
+                "descripcion": "Primer contacto con el presidente del club para conocer necesidades."
+            },
+            {
+                "fecha": "2026-10-12",
+                "descripcion": "Confirmación de tallas y cantidades."
+            }
+        ],
+        "reuniones": [
+            {
+                "fecha": "2026-10-05",
+                "descripcion": "Reunión en el club para revisar muestras y diseños."
+            }
+        ],
+        "notas": [
+            {
+                "fecha": "2026-10-20",
+                "descripcion": "Pedido entregado y aceptado por el cliente."
+            }
+        ]
+    },
+    {
+        "id": 2,
+        "asunto": "Renovación del material de la sala de musculación",
+        "idCliente": 2,
+        "idResponsable": 2,
+        "etapa": "En proceso",
+        "fechaIngresoEstimada": "2026-11-10",
+        "fechaCierreEstimada": "2026-12-20",
+        "motivoPerdida": null,
+        "llamadas": [
+            {
+                "fecha": "2026-11-08",
+                "descripcion": "Llamada para concretar el presupuesto disponible."
+            }
+        ],
+        "reuniones": [
+            {
+                "fecha": "2026-11-18",
+                "descripcion": "Visita a la sala para medir espacios y valorar el material."
+            }
+        ],
+        "notas": null
+    },
+    {
+        "id": 3,
+        "asunto": "Material para las nuevas clases de yoga",
+        "idCliente": 3,
+        "idResponsable": 1,
+        "etapa": "Nueva",
+        "fechaIngresoEstimada": "2026-12-01",
+        "fechaCierreEstimada": "2027-01-15",
+        "motivoPerdida": null,
+        "llamadas": null,
+        "reuniones": null,
+        "notas": null,
+        "ingresoPrevisto": 4000
+    },
+    {
+        "id": 4,
+        "asunto": "Palas para los alumnos de la escuela",
+        "idCliente": 4,
+        "idResponsable": 3,
+        "etapa": "Perdida",
+        "fechaIngresoEstimada": "2026-09-15",
+        "fechaCierreEstimada": "2026-10-10",
+        "motivoPerdida": "Precio superior al de la competencia",
+        "llamadas": [
+            {
+                "fecha": "2026-09-20",
+                "descripcion": "Envío de presupuesto y seguimiento telefónico."
+            }
+        ],
+        "reuniones": null,
+        "notas": [
+            {
+                "fecha": "2026-10-10",
+                "descripcion": "El cliente optó por otro proveedor con precio más bajo."
+            }
+        ]
+    },
+    {
+        "id": 5,
+        "asunto": "Bicicletas estáticas para la sala de spinning",
+        "idCliente": 2,
+        "idResponsable": 2,
+        "etapa": "En proceso",
+        "fechaIngresoEstimada": "2026-11-20",
+        "fechaCierreEstimada": "2027-01-31",
+        "motivoPerdida": null,
+        "llamadas": null,
+        "reuniones": [
+            {
+                "fecha": "2026-11-25",
+                "descripcion": "Demostración de dos modelos de bicicleta en el gimnasio."
+            }
+        ],
+        "notas": [
+            {
+                "fecha": "2026-12-02",
+                "descripcion": "Prefieren el modelo con monitor de potencia; pendiente de aprobación de presupuesto."
+            }
+        ]
+    },
+    {
+        "id": 6,
+        "asunto": "Oportunidad de prueba POST",
+        "idCliente": 13,
+        "idResponsable": 1,
+        "etapa": "En proceso",
+        "fechaIngresoEstimada": "2026-12-15",
+        "fechaCierreEstimada": "2027-01-15",
+        "motivoPerdida": null
+    }
+]

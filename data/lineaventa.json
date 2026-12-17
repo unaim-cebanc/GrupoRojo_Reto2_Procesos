@@ -1,0 +1,92 @@
+[
+    {
+        "id": 1,
+        "idProducto": 1,
+        "descripcion": "Balón de fútbol talla 5",
+        "cantidad": 20,
+        "precio": 24.99,
+        "iva": 21,
+        "total": 604.76,
+        "idPresupuesto": 1
+    },
+    {
+        "id": 2,
+        "idProducto": 3,
+        "descripcion": "Zapatillas de running",
+        "cantidad": 15,
+        "precio": 64.95,
+        "iva": 21,
+        "total": 1178.84,
+        "idPresupuesto": 1
+    },
+    {
+        "id": 3,
+        "idProducto": 5,
+        "descripcion": "Mancuernas 5 kg (par)",
+        "cantidad": 10,
+        "precio": 32,
+        "iva": 21,
+        "total": 387.2,
+        "idPresupuesto": 2
+    },
+    {
+        "id": 4,
+        "idProducto": 2,
+        "descripcion": "Pala de pádel",
+        "cantidad": 10,
+        "precio": 89.9,
+        "iva": 21,
+        "total": 1087.79,
+        "idPresupuesto": 2
+    },
+    {
+        "id": 5,
+        "idProducto": 6,
+        "descripcion": "Bicicleta estática",
+        "cantidad": 4,
+        "precio": 349,
+        "iva": 21,
+        "total": 1689.16,
+        "idPresupuesto": 3
+    },
+    {
+        "id": 6,
+        "idProducto": 4,
+        "descripcion": "Esterilla de yoga",
+        "cantidad": 25,
+        "precio": 19.5,
+        "iva": 21,
+        "total": 589.88,
+        "idPresupuesto": 5
+    },
+    {
+        "id": 7,
+        "idProducto": 1,
+        "descripcion": "Balón de fútbol talla 5",
+        "cantidad": 1,
+        "precio": 24.99,
+        "iva": 21,
+        "total": 30.24,
+        "idPresupuesto": 6
+    },
+    {
+        "id": 8,
+        "idProducto": 1,
+        "descripcion": "Balón de fútbol talla 5",
+        "cantidad": 1,
+        "precio": 24.99,
+        "iva": 21,
+        "total": 30.24,
+        "idPresupuesto": 6
+    },
+    {
+        "id": 9,
+        "idProducto": 3,
+        "descripcion": "Zapatillas de running",
+        "cantidad": 1,
+        "precio": 64.95,
+        "iva": 21,
+        "total": 78.59,
+        "idPresupuesto": 7
+    }
+]
