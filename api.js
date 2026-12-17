@@ -635,6 +635,98 @@ app.post('/presupuestos', (req, res) => {
         res.status(500).json({ error: 'No se ha podido insertar' });
     }
 });
+// Modifica un presupuesto en Borrador: fechas y lineas. El cliente, la oportunidad y el estado
+// no se cambian aqui (el estado solo con /confirmar y /cancelar)
+app.put('/presupuestos/:id', (req, res) => {
+    try {
+        const body        = req.body || {};
+        const id          = Number(req.params.id);
+        const presupuesto = presupuestos.find(p => p.id === id);
+        if (!presupuesto) {
+            return res.status(404).json({ error: 'Presupuesto no encontrado' });
+        }
+        if (presupuesto.estado !== 'Borrador') {
+            return res.status(409).json({ error: `Solo se puede modificar un presupuesto en Borrador, este esta ${presupuesto.estado}` });
+        }
+
+        // Si no vienen lineas se quedan las que habia
+        const lineas = body.lineas;
+        if (lineas !== undefined) {
+            if (!Array.isArray(lineas) || lineas.length === 0) {
+                return res.status(400).json({ error: 'El presupuesto necesita al menos una linea' });
+            }
+            if (lineas.some(l => !(Number(l.cantidad) > 0))) {
+                return res.status(400).json({ error: 'Las cantidades de las lineas tienen que ser mayores que 0' });
+            }
+            if (lineas.some(l => !(Number(l.iva ?? 21) >= 0))) {
+                return res.status(400).json({ error: 'El IVA de las lineas tiene que ser mayor o igual que 0' });
+            }
+            for (const l of lineas) {
+                if (!productos.some(p => p.id === Number(l.idProducto))) {
+                    return res.status(404).json({ error: `Producto ${l.idProducto} no encontrado` });
+                }
+            }
+        }
+
+        presupuesto.fecha        = body.fecha        || presupuesto.fecha;
+        presupuesto.fechaValidez = body.fechaValidez || presupuesto.fechaValidez;
+
+        const ficheros = [[presupuestosPath, presupuestos]];
+        if (lineas !== undefined) {
+            const anteriores = lineaventa.filter(l => l.idPresupuesto === id);
+            const nuevas = lineas.map(l => {
+                const producto = productos.find(p => p.id === Number(l.idProducto));
+                const anterior = anteriores.find(a => a.id === Number(l.id) && a.idProducto === producto.id);
+                const cantidad = Number(l.cantidad);
+                const iva      = Number(l.iva ?? 21);
+                // Una linea que ya estaba conserva su precio; una nueva coge el del catalogo
+                const precio   = anterior ? anterior.precio : producto.precio;
+                return {
+                    id:            anterior ? anterior.id : siguienteId('lineaventa', lineaventa),
+                    idProducto:    producto.id,
+                    descripcion:   l.descripcion || producto.nombre,
+                    cantidad:      cantidad,
+                    precio:        precio,
+                    iva:           iva,
+                    total:         Number((cantidad * precio * (1 + iva / 100)).toFixed(2)),
+                    idPresupuesto: id
+                };
+            });
+            for (let i = lineaventa.length - 1; i >= 0; i--) {
+                if (lineaventa[i].idPresupuesto === id) lineaventa.splice(i, 1);
+            }
+            lineaventa.push(...nuevas);
+            ficheros.push([lineaventaPath, lineaventa], [contadoresPath, contadores]);
+        }
+        guardarJson(...ficheros);
+        res.status(200).json(presupuesto);
+    } catch (err) {
+        console.error('Error al modificar:', err);
+        res.status(500).json({ error: 'No se ha podido modificar' });
+    }
+});
+// Confirmar y cancelar: solo se puede desde un presupuesto abierto (Borrador o Enviado).
+// Al confirmarlo pasa a Aceptado, que es lo que la aplicacion muestra como pedido
+for (const [accion, estado] of [['confirmar', 'Aceptado'], ['cancelar', 'Cancelado']]) {
+    app.post(`/presupuestos/:id/${accion}`, (req, res) => {
+        try {
+            const id          = Number(req.params.id);
+            const presupuesto = presupuestos.find(p => p.id === id);
+            if (!presupuesto) {
+                return res.status(404).json({ error: 'Presupuesto no encontrado' });
+            }
+            if (presupuesto.estado !== 'Borrador' && presupuesto.estado !== 'Enviado') {
+                return res.status(409).json({ error: `No se puede ${accion}, el presupuesto esta ${presupuesto.estado}` });
+            }
+            presupuesto.estado = estado;
+            guardarJson([presupuestosPath, presupuestos]);
+            res.status(200).json(presupuesto);
+        } catch (err) {
+            console.error(`Error al ${accion}:`, err);
+            res.status(500).json({ error: `No se ha podido ${accion}` });
+        }
+    });
+}
 app.delete('/presupuestos/:id', (req, res) => {
     try {
         const id    = Number(req.params.id);
