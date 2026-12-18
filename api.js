@@ -222,6 +222,14 @@ app.put('/clientes/:id', (req, res) => {
             return res.status(404).json({ error: 'Cliente no encontrado' });
         }
 
+        // Igual que en el alta: el correo nuevo no puede tenerlo otro cliente
+        if (body.correo) {
+            const correo = String(body.correo).trim().toLowerCase();
+            if (clientes.some(c => c.id !== id && String(c.correo || '').trim().toLowerCase() === correo)) {
+                return res.status(409).json({ error: 'Ya existe otro cliente con ese correo' });
+            }
+        }
+
         clientes[index] = {
             id:       id,
             nombre:   body.nombre   || clientes[index].nombre,
@@ -252,9 +260,12 @@ app.delete('/clientes/:id', (req, res) => {
             return res.status(404).json({ error: 'Cliente no encontrado' });
         }
 
-        const numOportunidades = oportunidades.filter(op => op.idCliente === id).length;
-        const numPresupuestos  = presupuestos.filter(p => p.idCliente === id).length;
-        if (numOportunidades > 0 || numPresupuestos > 0) {
+        // some() para saber si tiene dependencias; las cuentas solo hacen falta para el mensaje
+        const tieneOportunidades = oportunidades.some(op => op.idCliente === id);
+        const tienePresupuestos  = presupuestos.some(p => p.idCliente === id);
+        if (tieneOportunidades || tienePresupuestos) {
+            const numOportunidades = oportunidades.filter(op => op.idCliente === id).length;
+            const numPresupuestos  = presupuestos.filter(p => p.idCliente === id).length;
             return res.status(409).json({
                 error: `No se puede borrar el cliente: tiene ${numOportunidades} oportunidad(es) y ${numPresupuestos} presupuesto(s)`
             });
@@ -488,16 +499,19 @@ app.post('/oportunidades/:id/actuaciones', async (req, res) => {
     if (typeof descripcion !== 'string' || descripcion.trim() === '') {
     return res.status(400).json({ error: 'La descripción es obligatoria' });
     }
+    const fechaActuacion = fecha ?? new Date().toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaActuacion) || isNaN(Date.parse(fechaActuacion))) {
+    return res.status(400).json({ error: 'La fecha debe tener el formato AAAA-MM-DD' });
+    }
     try {
         const op = oportunidades.find(o => o.id === id);
-        if (!op) return null;
+        if (!op) return res.status(404).json({ error: 'Oportunidad no encontrada' });
         if (!Array.isArray(op[campo])) op[campo] = [];
-        const registro = { fecha, descripcion: descripcion.trim() };
+        // Sin fecha se usa la de hoy: el GET ordena por fecha y no puede haber actuaciones sin ella
+        const registro = { fecha: fechaActuacion, descripcion: descripcion.trim() };
         op[campo].push(registro);
         guardarJson([oportunidadesPath, oportunidades]);
-        const nueva = { tipo, ...registro };
-        if (!nueva) return res.status(404).json({ error: 'Oportunidad no encontrada' });
-        res.status(201).json(nueva);
+        res.status(201).json({ tipo, ...registro });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Error interno' });
@@ -512,8 +526,8 @@ app.delete('/oportunidades/:id', (req, res) => {
             return res.status(404).json({ error: 'Oportunidad no encontrada' });
         }
 
-        const numPresupuestos = presupuestos.filter(p => p.idOportunidad === id).length;
-        if (numPresupuestos > 0) {
+        if (presupuestos.some(p => p.idOportunidad === id)) {
+            const numPresupuestos = presupuestos.filter(p => p.idOportunidad === id).length;
             return res.status(409).json({
                 error: `No se puede borrar la oportunidad: tiene ${numPresupuestos} presupuesto(s)`
             });
