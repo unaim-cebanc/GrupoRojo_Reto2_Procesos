@@ -111,7 +111,7 @@ En la columna "Errores" no se repiten el 401, 403 y 503 del token, porque valen 
 | GET | `/clientes` | 200, lista | — |
 | GET | `/clientes/{id}` | 200 | 404 no existe |
 | POST | `/clientes` | 201, el cliente creado | 400 faltan `nombre`, `contacto`, `correo` o `telefono` · 409 ya hay un cliente con ese correo |
-| PUT | `/clientes/{id}` | 200, el cliente modificado | 400 cuerpo vacío · 404 no existe |
+| PUT | `/clientes/{id}` | 200, el cliente modificado | 400 cuerpo vacío · 404 no existe · 409 el correo ya lo tiene otro cliente |
 | DELETE | `/clientes/{id}` | 204 | 404 no existe · **409 tiene oportunidades o presupuestos** |
 
 ### Oportunidades
@@ -127,7 +127,7 @@ Etapas válidas: `Nueva`, `En proceso`, `Completada` y `Perdida`.
 | PUT | `/oportunidades/{id}/etapa` | 200 | 400 etapa no válida o `Perdida` sin motivo · 404 no existe · **409 ya está en esa etapa** |
 | DELETE | `/oportunidades/{id}` | 204 | 404 no existe · **409 tiene presupuestos** |
 | GET | `/oportunidades/{id}/actuaciones` | 200, lista de llamadas, reuniones y notas, de la más nueva a la más vieja | 404 no existe |
-| POST | `/oportunidades/{id}/actuaciones` | 201 | 400 `tipo` no es `Llamada`, `Reunión` ni `Nota`, o falta `descripcion` |
+| POST | `/oportunidades/{id}/actuaciones` | 201 (sin `fecha` se usa la de hoy) | 400 `tipo` no es `Llamada`, `Reunión` ni `Nota`, falta `descripcion` o la `fecha` no es AAAA-MM-DD · 404 la oportunidad no existe |
 
 En el `PUT /oportunidades/{id}` se pueden mandar estos campos: `asunto`, `idCliente`, `idResponsable`, `etapa`, `ingresoPrevisto`, `fechaIngresoEstimada`, `fechaCierreEstimada` y `motivoPerdida`. Los campos que no se mandan se quedan como estaban. El `id` nunca se cambia.
 
@@ -175,7 +175,7 @@ El enunciado dice que el catálogo de productos no tiene altas ni modificaciones
 - **Crear un presupuesto para una oportunidad `Nueva`** la pasa a `En proceso`.
 - **Una oportunidad solo puede tener un presupuesto activo.** Para hacer otro, el anterior tiene que estar `Cancelado`.
 - **El precio de cada línea sale siempre del catálogo.** No se acepta el que mande el cliente. El IVA es 21 si no se indica otro.
-- **No se borra nada que tenga datos colgando** (409). Primero hay que borrar lo que depende de ello: el presupuesto antes que la oportunidad, y la oportunidad antes que el cliente. Así nunca hay un presupuesto apuntando a una oportunidad o un cliente que ya no existe. Las dependencias se comprueban con `some()` / `filter()` sobre las listas. La excepción son las líneas de un presupuesto: se borran junto con él, porque no tienen sentido solas.
+- **No se borra nada que tenga datos colgando** (409). Primero hay que borrar lo que depende de ello: el presupuesto antes que la oportunidad, y la oportunidad antes que el cliente. Así nunca hay un presupuesto apuntando a una oportunidad o un cliente que ya no existe. Las dependencias se comprueban con `some()`, que para en cuanto encuentra una; `filter()` solo se usa después, para contar cuántas hay y ponerlo en el mensaje. La excepción son las líneas de un presupuesto: se borran junto con él, porque no tienen sentido solas.
 
 ### Qué pasa con los ids al borrar
 
@@ -277,9 +277,3 @@ Cada petición queda registrada en el log del servicio (método, ruta y código 
 journalctl -u api-rest -f
 ```
 
----
-
-## 8. Pendiente
-
-- `POST /oportunidades/{id}/actuaciones` no responde cuando la oportunidad no existe: la petición se queda esperando. Debería devolver 404.
-- `PUT /clientes/{id}` no comprueba si el correo nuevo ya lo tiene otro cliente. El `POST` sí lo comprueba (409).
